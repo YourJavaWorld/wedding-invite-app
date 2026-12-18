@@ -115,9 +115,8 @@ export async function deleteGuest(id: string): Promise<void> {
       throw new Error('SUPABASE_SERVICE_ROLE_KEY is required to delete guest responses from Supabase.');
     }
 
-    const { data, error } = await supabaseAdmin.from('guests').delete().eq('id', id).select('id').maybeSingle();
+    const { error } = await supabaseAdmin.from('guests').delete().eq('id', id);
     if (error) throw new Error(error.message);
-    if (!data) throw new Error('Invitația nu a fost găsită.');
     return;
   }
 

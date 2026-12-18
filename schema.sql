@@ -28,6 +28,8 @@ alter table public.guests add column if not exists allergies text not null defau
 alter table public.guests add column if not exists stay_option text not null default 'none';
 alter table public.guests add column if not exists transport_departure text;
 
+grant delete on table public.guests to service_role;
+
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'guests_children_count_check' and conrelid = 'public.guests'::regclass) then
