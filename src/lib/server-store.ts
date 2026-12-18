@@ -1,6 +1,6 @@
 import { promises as fs } from 'fs';
 import path from 'path';
-import { supabase } from './supabase';
+import { supabase, supabaseAdmin } from './supabase';
 
 export type RSVPStatus = 'pending' | 'confirmed' | 'declined';
 
@@ -111,7 +111,11 @@ export async function readGuests(): Promise<GuestResponse[]> {
 
 export async function deleteGuest(id: string): Promise<void> {
   if (supabase) {
-    const { data, error } = await supabase.from('guests').delete().eq('id', id).select('id').maybeSingle();
+    if (!supabaseAdmin) {
+      throw new Error('SUPABASE_SERVICE_ROLE_KEY is required to delete guest responses from Supabase.');
+    }
+
+    const { data, error } = await supabaseAdmin.from('guests').delete().eq('id', id).select('id').maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw new Error('Invitația nu a fost găsită.');
     return;
