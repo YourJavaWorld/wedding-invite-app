@@ -109,6 +109,23 @@ export async function readGuests(): Promise<GuestResponse[]> {
   }
 }
 
+export async function deleteGuest(id: string): Promise<void> {
+  if (supabase) {
+    const { data, error } = await supabase.from('guests').delete().eq('id', id).select('id').maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error('Invitația nu a fost găsită.');
+    return;
+  }
+
+  const guests = await readGuests();
+  const remainingGuests = guests.filter((guest) => guest.id !== id);
+  if (remainingGuests.length === guests.length) {
+    throw new Error('Invitația nu a fost găsită.');
+  }
+
+  await writeGuests(remainingGuests);
+}
+
 export async function writeGuests(guests: GuestResponse[]) {
   await fs.mkdir(path.dirname(dataFilePath), { recursive: true });
   await fs.writeFile(dataFilePath, JSON.stringify(guests, null, 2), 'utf8');

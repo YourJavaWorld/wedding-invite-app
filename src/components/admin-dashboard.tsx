@@ -19,6 +19,8 @@ type GuestResponse = {
   createdAt: string;
 };
 
+type DatabaseStatus = 'checking' | 'active' | 'unavailable' | 'not_configured';
+
 export function AdminDashboard() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
@@ -28,12 +30,39 @@ export function AdminDashboard() {
   const [inviteName, setInviteName] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
   const [inviteLinkMessage, setInviteLinkMessage] = useState('');
+  const [databaseStatus, setDatabaseStatus] = useState<DatabaseStatus>('checking');
+  const [isCheckingDatabase, setIsCheckingDatabase] = useState(false);
+  const [deletingGuestId, setDeletingGuestId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState('');
 
   const loadGuests = async () => {
     const response = await fetch('/api/guests');
     if (!response.ok) return;
     const data = (await response.json()) as GuestResponse[];
     setGuests(data);
+  };
+
+  const checkDatabaseStatus = async () => {
+    setIsCheckingDatabase(true);
+    try {
+      const response = await fetch('/api/admin/database-status', { cache: 'no-store' });
+      if (response.status === 401) {
+        setIsAuthenticated(false);
+        setDatabaseStatus('unavailable');
+        return;
+      }
+      if (!response.ok) {
+        setDatabaseStatus('unavailable');
+        return;
+      }
+
+      const data = (await response.json()) as { status: Exclude<DatabaseStatus, 'checking'> };
+      setDatabaseStatus(data.status);
+    } catch {
+      setDatabaseStatus('unavailable');
+    } finally {
+      setIsCheckingDatabase(false);
+    }
   };
 
   const checkSession = async () => {
@@ -50,12 +79,12 @@ export function AdminDashboard() {
 
   useEffect(() => {
     checkSession();
-    loadGuests();
   }, []);
 
   useEffect(() => {
     if (isAuthenticated) {
       loadGuests();
+      checkDatabaseStatus();
     }
   }, [isAuthenticated]);
 
@@ -100,6 +129,33 @@ export function AdminDashboard() {
     await fetch('/api/admin/logout', { method: 'POST' });
     setIsAuthenticated(false);
     setPassword('');
+  };
+
+  const handleDeleteGuest = async (guest: GuestResponse) => {
+    if (!window.confirm(`Sigur vrei să ștergi invitația pentru ${guest.name}? Această acțiune nu poate fi anulată.`)) {
+      return;
+    }
+
+    setDeletingGuestId(guest.id);
+    setDeleteError('');
+    try {
+      const response = await fetch('/api/guests', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: guest.id }),
+      });
+
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(data?.error || 'Invitația nu a putut fi ștearsă.');
+      }
+
+      setGuests((currentGuests) => currentGuests.filter((currentGuest) => currentGuest.id !== guest.id));
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Invitația nu a putut fi ștearsă.');
+    } finally {
+      setDeletingGuestId(null);
+    }
   };
 
   const generateInviteLink = (event: React.FormEvent<HTMLFormElement>) => {
@@ -193,7 +249,49 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        <div className="mt-8 grid gap-4 md:grid-cols-4">
+        <section className="mt-8 flex flex-col gap-3 rounded-[1.5rem] border border-stone-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm uppercase tracking-[0.25em] text-stone-500">Baza de date Supabase</p>
+            <p
+              role="status"
+              className={`mt-2 inline-flex items-center gap-2 text-sm font-medium ${
+                databaseStatus === 'active'
+                  ? 'text-emerald-700'
+                  : databaseStatus === 'checking'
+                    ? 'text-stone-600'
+                    : 'text-rose-700'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 rounded-full ${
+                  databaseStatus === 'active'
+                    ? 'bg-emerald-500'
+                    : databaseStatus === 'checking'
+                      ? 'bg-amber-400'
+                      : 'bg-rose-500'
+                }`}
+              />
+              {databaseStatus === 'active'
+                ? 'Activă și accesibilă'
+                : databaseStatus === 'checking'
+                  ? 'Se verifică...'
+                  : databaseStatus === 'not_configured'
+                    ? 'Supabase nu este configurat'
+                    : 'Indisponibilă sau inaccesibilă'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={checkDatabaseStatus}
+            disabled={isCheckingDatabase}
+            className="rounded-full border border-stone-300 bg-white px-5 py-3 text-xs uppercase tracking-[0.2em] text-stone-700 transition hover:bg-stone-50 disabled:cursor-wait disabled:opacity-60"
+          >
+            {isCheckingDatabase ? 'Se verifică...' : 'Verifică din nou'}
+          </button>
+        </section>
+
+        <div className="mt-4 grid gap-4 md:grid-cols-4">
           <div className="rounded-[1.5rem] border border-stone-200 bg-white p-5 shadow-sm">
             <p className="text-sm uppercase tracking-[0.25em] text-stone-500">Confirmat</p>
             <p className="mt-4 text-3xl font-semibold text-emerald-600">{stats.confirmed}</p>
@@ -280,6 +378,8 @@ export function AdminDashboard() {
           />
         </div>
 
+        {deleteError && <p role="alert" className="mt-4 text-sm text-rose-700">{deleteError}</p>}
+
         <div className="mt-8 overflow-hidden rounded-[1.75rem] border border-stone-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-stone-200 text-left">
@@ -295,6 +395,7 @@ export function AdminDashboard() {
                   <th className="px-5 py-4 text-xs uppercase tracking-[0.25em] text-stone-500">Plecare</th>
                   <th className="px-5 py-4 text-xs uppercase tracking-[0.25em] text-stone-500">Status</th>
                   <th className="px-5 py-4 text-xs uppercase tracking-[0.25em] text-stone-500">Notă</th>
+                  <th className="px-5 py-4 text-xs uppercase tracking-[0.25em] text-stone-500">Acțiuni</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-200">
@@ -324,6 +425,17 @@ export function AdminDashboard() {
                       </span>
                     </td>
                     <td className="px-5 py-4 text-stone-600">{guest.note || '—'}</td>
+                    <td className="px-5 py-4">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGuest(guest)}
+                        disabled={deletingGuestId === guest.id}
+                        aria-label={`Șterge invitația pentru ${guest.name}`}
+                        className="rounded-full border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        {deletingGuestId === guest.id ? 'Se șterge...' : 'Șterge'}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

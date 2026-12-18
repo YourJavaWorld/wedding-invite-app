@@ -95,7 +95,7 @@ export function WeddingInvite({ inviteeName }: { inviteeName?: string }) {
           }
                 });
       },
-      { threshold: 0.08, rootMargin: '0px 0px -18% 0px' },
+      { threshold: 0.08, rootMargin: '0px' },
     );
 
  sections.forEach((section) => {
