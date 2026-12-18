@@ -28,7 +28,7 @@ alter table public.guests add column if not exists allergies text not null defau
 alter table public.guests add column if not exists stay_option text not null default 'none';
 alter table public.guests add column if not exists transport_departure text;
 
-grant delete on table public.guests to service_role;
+grant select, delete on table public.guests to service_role;
 
 do $$
 begin
